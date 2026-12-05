@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="tr">
 <head>
@@ -69,14 +68,19 @@ tr:hover { background-color: #f1f1f1; }
 
 .btn-orange { background-color: #e67e22; color: white; }
 .btn-orange:hover { background-color: #d35400; }
-.btn-excel { background-color: #1d6f42; color: white; font-size: 1.1rem; }
+.btn-excel { background-color: #1d6f42; color: white; font-size: 1.05rem; }
 .btn-excel:hover { background-color: #155232; }
+.btn-excel-alt { background-color: #217346; color: white; font-size: 1rem; }
+.btn-excel-alt:hover { background-color: #164e2f; }
 .btn-small { padding: 4px 8px; font-size: 0.8rem; border-radius: 3px; width: auto; white-space: nowrap; }
 .btn-small-green { background-color: #27ae60; color: white; }
 .btn-small-green:hover { background-color: #1e8449; }
 .btn-small-gray { background-color: #95a5a6; color: white; }
 .btn-small-gray:hover { background-color: #7f8c8d; }
-.action-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-bottom: 20px; }
+.action-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.report-box { background: white; padding: 16px 20px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); margin-bottom: 24px; border-left: 5px solid #1d6f42; }
+.report-box h3 { margin: 0 0 12px 0; font-size: 1.05rem; color: #2c3e50; }
+.report-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; align-items: end; }
 input[type="date"] { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 4px; font-size: 1rem; }
 
 /* Veresiye */
@@ -263,6 +267,25 @@ input[type="date"] { width: 100%; padding: 10px; border: 1px solid #ccc; border-
 <div class="action-row">
 <button onclick="aySonuSayimAl()" class="btn-purple">📋 Ay Sonu Sayımı ve Dönem Devri Yap</button>
 <button onclick="excelIndir()" class="btn-excel">📥 Ay Sonu Sayımını Excel Olarak İndir</button>
+</div>
+
+<!-- ÖZEL EXCEL RAPORLARI (KİŞİ BAZLI VERESİYE & TARİHLİ STOK GİRİŞİ / GÜNCEL STOK) -->
+<div class="report-box">
+  <h3>📊 Özel Excel Raporları (Belge &amp; Stok Çıktısı)</h3>
+  <div class="report-controls">
+    <div class="form-group" style="margin-bottom:0;">
+      <label for="excel-veresiye-kisi">Veresiye Raporu Kişi Seçimi:</label>
+      <select id="excel-veresiye-kisi">
+        <option value="__TUMU__">Tüm Veresiyeli Kişiler (Her Kişiye Ayrı Sayfa)</option>
+      </select>
+    </div>
+    <div class="form-group" style="margin-bottom:0;">
+      <button type="button" class="btn-excel-alt" onclick="kisiVeresiyeExcelIndir()">👤 Kişi Kişi &amp; Tarihli Veresiye Excel</button>
+    </div>
+    <div class="form-group" style="margin-bottom:0;">
+      <button type="button" class="btn-excel-alt" onclick="stokGirisVeGuncelExcelIndir()">📦 Tarihli Stok Girişleri &amp; Güncel Stok Excel</button>
+    </div>
+  </div>
 </div>
 
 <!-- VERESİYE DEFTERİ -->
@@ -689,12 +712,48 @@ function urunOzeti(kayitlar) {
   return Object.values(ozet);
 }
 
+function veresiyeKisiSeciminiGuncelle(musteriler) {
+  const secim = document.getElementById('excel-veresiye-kisi');
+  if (!secim) return;
+  const oncekiDeger = secim.value || '__TUMU__';
+  secim.innerHTML = '<option value="__TUMU__">Tüm Veresiyeli Kişiler (Her Kişiye Ayrı Sayfa)</option>';
+  musteriler.forEach(m => {
+    const opt = document.createElement('option');
+    opt.value = m.musteri;
+    opt.textContent = `${m.musteri} (Açık Borç: ${formatTL(m.acikBorc)})`;
+    secim.appendChild(opt);
+  });
+  if ([...secim.options].some(o => o.value === oncekiDeger)) {
+    secim.value = oncekiDeger;
+  }
+}
+
+function excelSayfaAdiTemizle(ad, mevcutAdlar) {
+  let temiz = String(ad || 'Sayfa').replace(/[\\/?*\[\]:]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!temiz) temiz = 'Sayfa';
+  temiz = temiz.slice(0, 31);
+  let aday = temiz;
+  let sayac = 2;
+  while (mevcutAdlar.has(aday.toLocaleLowerCase('tr-TR'))) {
+    const ek = ` (${sayac})`;
+    aday = temiz.slice(0, Math.max(1, 31 - ek.length)) + ek;
+    sayac++;
+  }
+  mevcutAdlar.add(aday.toLocaleLowerCase('tr-TR'));
+  return aday;
+}
+
+function dosyaTarihEtiketi(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 function veresiyeDefteriCiz() {
   const alan = document.getElementById('veresiye-defteri');
   const arama = (document.getElementById('veresiye-ara').value || '').trim().toLocaleLowerCase('tr-TR');
   const musteriler = veresiyeMusterileri();
 
   document.getElementById('musteri-listesi').innerHTML = musteriler.map(m => `<option value="${esc(m.musteri)}">`).join('');
+  veresiyeKisiSeciminiGuncelle(musteriler);
 
   const liste = musteriler.filter(m => !arama || m.musteri.toLocaleLowerCase('tr-TR').includes(arama));
   alan.innerHTML = '';
@@ -763,7 +822,260 @@ function veresiyeDefteriCiz() {
   });
 }
 
-// ==================== EXCEL ÇIKTISI ====================
+// ==================== ÖZEL EXCEL RAPORLARI ====================
+function kisiVeresiyeExcelIndir() {
+  if (typeof XLSX === 'undefined') { alert("⚠️ Excel kütüphanesi yüklenemedi. İnternet bağlantınızı kontrol edin."); return; }
+  const musteriler = veresiyeMusterileri();
+  if (musteriler.length === 0) { alert("⚠️ Henüz veresiye kaydı bulunmuyor."); return; }
+
+  const secilenKisi = document.getElementById('excel-veresiye-kisi').value;
+  const hedefMusteriler = secilenKisi === '__TUMU__'
+    ? musteriler
+    : musteriler.filter(m => m.musteri === secilenKisi);
+
+  if (hedefMusteriler.length === 0) { alert("⚠️ Seçilen kişiye ait veresiye kaydı bulunamadı."); return; }
+
+  const simdi = new Date();
+  const para = n => Math.round((Number(n) || 0) * 100) / 100;
+  const wb = XLSX.utils.book_new();
+  const kullanilanSayfaAdlari = new Set();
+
+  const sayfaEkle = (satirlar, hamAd, genislikler) => {
+    const ws = XLSX.utils.aoa_to_sheet(satirlar);
+    if (genislikler) ws['!cols'] = genislikler.map(w => ({ wch: w }));
+    XLSX.utils.book_append_sheet(wb, ws, excelSayfaAdiTemizle(hamAd, kullanilanSayfaAdlari));
+  };
+
+  // 1) Kişi Bazlı Özet Sayfası
+  const ozetSatirlar = [
+    ['KİŞİ BAZLI VERESİYE BORÇ BELGESİ — ÖZET LİSTE'],
+    ['Düzenlenme Tarihi', simdi.toLocaleString('tr-TR')],
+    ['Rapor Kapsamı', secilenKisi === '__TUMU__' ? 'Tüm Veresiyeli Kişiler' : secilenKisi],
+    [],
+    ['Sıra', 'Müşteri Adı Soyadı', 'Alış Tarihi Aralığı', 'Açık Borç (TL)', 'Tahsil Edilen (TL)', 'Toplam İşlem (TL)', 'Açık Kayıt Adedi', 'Durum']
+  ];
+
+  let genelAcik = 0;
+  let genelTahsil = 0;
+
+  hedefMusteriler.forEach((m, idx) => {
+    const tarihler = m.kayitlar.map(v => v.tarih).filter(Boolean);
+    const tarihAraligi = tarihler.length ? `${tarihler[0]} - ${tarihler[tarihler.length - 1]}` : '-';
+    const acik = para(m.acikBorc);
+    const tahsil = para(m.kayitlar.filter(v => v.odendi).reduce((t, v) => t + (Number(v.toplam) || 0), 0));
+    const acikAdet = m.kayitlar.filter(v => !v.odendi).length;
+    genelAcik += acik;
+    genelTahsil += tahsil;
+
+    ozetSatirlar.push([
+      idx + 1,
+      m.musteri,
+      tarihAraligi,
+      acik,
+      tahsil,
+      para(acik + tahsil),
+      acikAdet,
+      acik > 0 ? 'Açık Borç Var' : 'Borcu Kapalı'
+    ]);
+  });
+
+  ozetSatirlar.push([]);
+  ozetSatirlar.push(['', 'GENEL TOPLAM', '', para(genelAcik), para(genelTahsil), para(genelAcik + genelTahsil), '', '']);
+
+  sayfaEkle(ozetSatirlar, 'Kişi Özet', [8, 28, 24, 16, 18, 18, 16, 18]);
+
+  // 2) Her Kişiye Ayrı Sayfa (Tarih Tarih Alınan Ürünler + Belge / İmza Alanı)
+  hedefMusteriler.forEach(m => {
+    const acikBorc = para(m.acikBorc);
+    const tahsilEdilen = para(m.kayitlar.filter(v => v.odendi).reduce((t, v) => t + (Number(v.toplam) || 0), 0));
+    const toplamAdet = m.kayitlar.reduce((t, v) => t + v.urunler.reduce((uTop, u) => uTop + (Number(u.adet) || 0), 0), 0);
+
+    const kisiSatirlari = [
+      ['VERESİYE HESAP DÖKÜMÜ VE TESLİM / BORÇ BELGESİ'],
+      ['Müşteri Adı Soyadı:', m.musteri],
+      ['Rapor Tarihi:', simdi.toLocaleString('tr-TR')],
+      ['Güncel Açık Borç (TL):', acikBorc],
+      ['Tahsil Edilen Tutar (TL):', tahsilEdilen],
+      [],
+      ['Alış Tarihi', 'Barkod', 'Ürün Adı', 'Adet', 'Birim Fiyat (TL)', 'Satır Tutarı (TL)', 'Kayıt Toplamı (TL)', 'Ödeme Durumu', 'Not / Dönem']
+    ];
+
+    m.kayitlar.forEach(v => {
+      const durum = v.odendi
+        ? `Tahsil Edildi (${v.odemeTuru || ''}${v.odemeTarihi ? ' - ' + v.odemeTarihi : ''})`
+        : 'Ödenmedi (Açık)';
+      const notlar = (v.alinmadiAylar && v.alinmadiAylar.length)
+        ? `Devreden: ${v.alinmadiAylar.join(', ')}`
+        : 'Güncel kayıt';
+
+      v.urunler.forEach((u, uIdx) => {
+        kisiSatirlari.push([
+          v.tarih,
+          u.barkod,
+          u.ad,
+          Number(u.adet) || 0,
+          para(u.birimFiyat),
+          para(u.tutar),
+          uIdx === 0 ? para(v.toplam) : '',
+          durum,
+          notlar
+        ]);
+      });
+    });
+
+    kisiSatirlari.push([]);
+    kisiSatirlari.push(['', '', 'TOPLAM ALINAN ÜRÜN ADEDİ', toplamAdet, '', '', '', '', '']);
+    kisiSatirlari.push(['', '', 'GÜNCEL AÇIK BORÇ TUTARI (TL)', acikBorc, '', '', '', '', '']);
+    kisiSatirlari.push([]);
+    kisiSatirlari.push(['Yukarıda tarih ve ürün bazında listelenen veresiye kayıtlarını inceledim ve bakiye tutarını onaylıyorum.', '', '', '', '', '', '', '', '']);
+    kisiSatirlari.push([]);
+    kisiSatirlari.push(['Teslim Alan / Borçlu:', m.musteri, '', 'İmza:', '_______________________', '', 'Tarih:', simdi.toLocaleDateString('tr-TR'), '']);
+
+    sayfaEkle(kisiSatirlari, m.musteri, [14, 18, 30, 10, 15, 15, 16, 28, 24]);
+  });
+
+  const kisiEtiket = secilenKisi === '__TUMU__'
+    ? 'Tum_Kisiler'
+    : secilenKisi.replace(/[^a-zA-Z0-9ğüşöçıİĞÜŞÖÇ_-]+/g, '_').replace(/^_+|_+$/g, '') || 'Kisi';
+
+  const dosyaAdi = `Kisi_Kisi_Veresiye_${kisiEtiket}_${dosyaTarihEtiketi(simdi)}.xlsx`;
+  XLSX.writeFile(wb, dosyaAdi);
+}
+
+function stokGirisVeGuncelExcelIndir() {
+  if (typeof XLSX === 'undefined') { alert("⚠️ Excel kütüphanesi yüklenemedi. İnternet bağlantınızı kontrol edin."); return; }
+  const barkodlar = Object.keys(stoklar);
+  if (barkodlar.length === 0 && girisGecmisi.length === 0) {
+    alert("⚠️ Henüz stok veya alış giriş kaydı bulunmuyor.");
+    return;
+  }
+
+  const simdi = new Date();
+  const para = n => Math.round((Number(n) || 0) * 100) / 100;
+  const wb = XLSX.utils.book_new();
+  const kullanilanSayfaAdlari = new Set();
+
+  const sayfaEkle = (satirlar, hamAd, genislikler) => {
+    const ws = XLSX.utils.aoa_to_sheet(satirlar);
+    if (genislikler) ws['!cols'] = genislikler.map(w => ({ wch: w }));
+    XLSX.utils.book_append_sheet(wb, ws, excelSayfaAdiTemizle(hamAd, kullanilanSayfaAdlari));
+  };
+
+  // 1) Güncel Stok Sayfası
+  let toplamKalanAdet = 0;
+  let toplamGirenAdet = 0;
+  let toplamSatilanAdet = 0;
+  let toplamMaliyetDegeri = 0;
+  let toplamSatisDegeri = 0;
+
+  const guncelStokSatirlar = [
+    ['GÜNCEL STOK VE MALİYET LİSTESİ'],
+    ['Rapor Tarihi', simdi.toLocaleString('tr-TR')],
+    ['Dönem', ayEtiketi(simdi)],
+    [],
+    ['Barkod', 'Ürün Adı', 'Satış Fiyatı (TL)', 'Devreden Stok', 'Bu Ay Gelen', 'Bu Ay Satılan', 'Güncel Kalan Stok', 'Birim Alış Maliyeti (TL)', 'Stok Maliyet Değeri (TL)', 'Potansiyel Satış Değeri (TL)', 'Stok Durumu']
+  ];
+
+  barkodlar.forEach(barkod => {
+    const u = stoklar[barkod];
+    const devir = Number(u.gecmisDevir) || 0;
+    const gelen = Number(u.buAyGelen) || 0;
+    const satilan = Number(u.buAySatilan) || 0;
+    const kalan = devir + gelen - satilan;
+    const birimMaliyet = (u.partiler && u.partiler.length)
+      ? Number(u.partiler[u.partiler.length - 1].alisFiyati) || 0
+      : 0;
+    const satisFiyati = Number(u.satisFiyati) || 0;
+    const maliyetDegeri = para(kalan * birimMaliyet);
+    const satisDegeri = para(kalan * satisFiyati);
+
+    toplamKalanAdet += kalan;
+    toplamGirenAdet += gelen;
+    toplamSatilanAdet += satilan;
+    toplamMaliyetDegeri += maliyetDegeri;
+    toplamSatisDegeri += satisDegeri;
+
+    let durum = 'Normal';
+    if (kalan <= 0) durum = 'Stok Bitti';
+    else if (kalan <= 5) durum = 'Kritik Az';
+
+    guncelStokSatirlar.push([
+      barkod,
+      u.ad,
+      para(satisFiyati),
+      devir,
+      gelen,
+      satilan,
+      kalan,
+      para(birimMaliyet),
+      maliyetDegeri,
+      satisDegeri,
+      durum
+    ]);
+  });
+
+  guncelStokSatirlar.push([]);
+  guncelStokSatirlar.push([
+    '',
+    'GENEL TOPLAM',
+    '',
+    '',
+    toplamGirenAdet,
+    toplamSatilanAdet,
+    toplamKalanAdet,
+    '',
+    para(toplamMaliyetDegeri),
+    para(toplamSatisDegeri),
+    ''
+  ]);
+
+  // 2) Tarihli Stok Girişleri Sayfası
+  let toplamGirisAdet = 0;
+  let toplamGirisTutari = 0;
+
+  const tarihliGirisSatirlar = [
+    ['TARİHLİ STOK GİRİŞ HAREKETLERİ'],
+    ['Rapor Tarihi', simdi.toLocaleString('tr-TR')],
+    [],
+    ['Tarih / Saat', 'Barkod', 'Ürün Adı', 'Gelen Miktar', 'Alış Fiyatı (TL)', 'Giriş Tutarı (TL)', 'Güncel Satış Fiyatı (TL)', 'Mevcut Kalan Stok']
+  ];
+
+  // girisGecmisi yeni kayıtlar başta olacak şekilde tutuluyor; kronolojik tarih sırası için tersini alıp tarih/saat sıralayalım
+  const siraliGirisler = [...girisGecmisi].reverse();
+  siraliGirisler.forEach(g => {
+    const adet = Number(g.adet) || 0;
+    const alis = Number(g.alisFiyati) || 0;
+    const tutar = para(adet * alis);
+    const urun = stoklar[g.barkod];
+    const mevcutStok = urun ? kalanStokHesapla(g.barkod) : '-';
+    const mevcutSatis = urun ? para(urun.satisFiyati) : '';
+
+    toplamGirisAdet += adet;
+    toplamGirisTutari += tutar;
+
+    tarihliGirisSatirlar.push([
+      g.tarih,
+      g.barkod,
+      g.ad,
+      adet,
+      para(alis),
+      tutar,
+      mevcutSatis,
+      mevcutStok
+    ]);
+  });
+
+  tarihliGirisSatirlar.push([]);
+  tarihliGirisSatirlar.push(['', '', 'TOPLAM STOK GİRİŞİ', toplamGirisAdet, '', para(toplamGirisTutari), '', '']);
+
+  sayfaEkle(tarihliGirisSatirlar, 'Tarihli Stok Girişleri', [22, 18, 28, 14, 16, 16, 18, 16]);
+  sayfaEkle(guncelStokSatirlar, 'Güncel Stok', [18, 28, 15, 14, 14, 14, 18, 20, 20, 22, 14]);
+
+  const dosyaAdi = `Stok_Giris_Ve_Guncel_Stok_${dosyaTarihEtiketi(simdi)}.xlsx`;
+  XLSX.writeFile(wb, dosyaAdi);
+}
+
+// ==================== AY SONU VE DÖNEM DEVRİ EXCEL ÇIKTISI ====================
 function excelIndir(baslik) {
   if (typeof XLSX === 'undefined') { alert("⚠️ Excel kütüphanesi yüklenemedi. İnternet bağlantınızı kontrol edin."); return false; }
   const simdi = new Date();
@@ -837,7 +1149,7 @@ function excelIndir(baslik) {
   sayfaEkle(vOzet, 'Veresiye Ürün Özeti', [26, 18, 28, 12, 12, 18]);
   sayfaEkle(vDetay, 'Veresiye Detay', [26, 12, 18, 28, 8, 14, 12, 16, 36, 30]);
 
-  const dosya = `Ay_Sonu_Sayim_${simdi.getFullYear()}-${String(simdi.getMonth() + 1).padStart(2, '0')}-${String(simdi.getDate()).padStart(2, '0')}.xlsx`;
+  const dosya = `Ay_Sonu_Sayim_${dosyaTarihEtiketi(simdi)}.xlsx`;
   XLSX.writeFile(wb, dosya);
   return true;
 }
@@ -1131,4 +1443,4 @@ function kameraKapat() {
 </script>
 
 </body>
-</html><script async src="/.netlify/scripts/ar" data-netlify-deploy-id="6b142bfb38f3aae3749533bb" data-netlify-site-id="e5d59381-d554-48fb-9930-46c995362da2" data-agent-runner-id="6b14299af131044e13d98b2b"></script>
+</html>
